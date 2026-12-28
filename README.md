@@ -11,7 +11,7 @@ with tools, memory, and skills, on Android, Windows, Web, and Telegram.**
 [![Platform](https://img.shields.io/badge/platform-Android%20%7C%20Web%20%7C%20Windows-informational.svg)](#product-family)
 [![i18n](https://img.shields.io/badge/i18n-15%20languages-success.svg)](docs/i18n.md)
 [![Status](https://img.shields.io/badge/status-open--core-orange.svg)](NOTICE.md)
-[![Releases](https://img.shields.io/badge/releases-GitHub-black.svg)](https://github.com/hatsmusic/Life-Agent/releases)
+[![Releases](https://img.shields.io/badge/releases-GitHub-black.svg)](https://github.com/Mechanical-life/Life-Agent/releases)
 
 
 </div>
@@ -129,7 +129,7 @@ key; third-party engines are fetched from upstream, never vendored).
 The skills and tools run as-is:
 
 ```bash
-git clone https://github.com/hatsmusic/Life-Agent.git
+git clone https://github.com/Mechanical-life/Life-Agent.git
 cd Life-Agent
 
 # read the skills index
@@ -217,4 +217,4 @@ as open source.
 
 ## License
 
-MIT © hatsmusic. See [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md).
+MIT © Mechanical-life. See [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md).
