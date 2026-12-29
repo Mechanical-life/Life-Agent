@@ -1,0 +1,96 @@
+// includes-newline 共享叶（D299 去重，统计先行
+// 核实）：字符串含换行判定一实参字面固定形
+// `EXPR.includes("\n")` 内联原在 stage 内非并行非
+// 叶两面两处代码（access/http 1：
+// createPinnedCredTransport 的 postLines 流式逐行
+// 读取中 buffer（string，解码流累积）超
+// PINNED_LINE_MAX_CHARS 且取反判无换行时销毁应答
+// 并抛 response line too large，含换行则下方
+// indexOf("\n") 切行照常（indexOf 字面原样保留在
+// 调用点）；kernel/loop/agent-loop 1：意图结构化
+// 短消息判官封顶条件链中 options.task（string）
+// 取反判单行，与无纠正/无指代/无带图/长度上限同
+// 一短路与链决定是否带 SHORT_TURN_TIMEOUT_MS 覆
+// 盖；两处接收者皆字符串、恰一实参且为字面量
+// "\n"、无实参求值副作用，周围取反/短路与前后判
+// 定原样保留，两面其余差异（http 的超长销毁与切
+// 行、agent-loop 同链其余条件与超时覆盖）不下沉
+// 本叶）。现收口本叶单本体，两面各加一条边到本零
+// import 叶（access/http ../runtime/、
+// kernel/loop/agent-loop ../../runtime/ 跨目录、
+// 两面原皆已有 runtime 边），调用结构与两面导出
+// 面零改。签名接收者首参 + 元组 rest 镜像 TS lib
+// String.includes(searchString: string, position?:
+// number): boolean 的一实参固定形（searchString
+// 收窄为字面 "\n"、单签名无重载，同 D275/D276/
+// D277/D283/D285/D289/D290/D291/D292/D293/D294/
+// D295/D296/D297/D298 字面形），两处推断型与原成
+// 员调用全同（皆 boolean）。元组 rest 展开传参逐
+// 字保留 argc 不可省：一实参到达成员调用仍为一
+// argc；JS 侧多余实参原形透传本体（第二实参即原
+// 成员调用的 position 位，同原形口径）；被 patch
+// 的 String.prototype.includes 照常以成员调用语
+// 义被调用（this 为接收者串本身、同原形）、同
+// argc、同实参身份，返回值与同步抛错身份全同，
+// 接收者 includes 属性每调用恰读一次同原形
+// （import 后 patch、接收者自有属性照常生效，不
+// 缓存；字面实参无求值副作用，属性读与实参求值
+// 次序差不可观察，两处接收者皆普通变量/成员
+// 串）。口径逐字保留不借去重收紧：由同一成员调
+// 用判 LF 是否出现在串中任意位置（"\n"、"a\nb"、
+// "\n\n"、"a\r\nb" 回 true，""、"abc"、仅 CR 的
+// "a\rb"、制表/空格皆回 false，CRLF 含 LF 故命
+// 中、孤 CR 不命中，两面差异在调用点原样保留、
+// 不下沉本叶）；不校验入参（除该成员调用本身）。
+// 异形不并：.includes 其他字面/变量实参形（同面
+// indexOf("\n")、includes("`") 等皆非本固定形）、
+// Array 的 includes 形不并；全量残留一面一处同
+// 形未入 stage 不在本批（kernel/loop/intent 1，
+// 合并全量时同叶可收）。
+// 唯一可见差：同步抛错的 stack 串多一帧本叶（任
+// 何抽叶皆然，消息首行与调用点帧仍在，两面无
+// stack 解析依赖）；接收者非字符串的 JS 侧误用
+// 抛错消息中变量名异（text 与原 buffer/
+// options.task），两处接收者恒为字符串、不可
+// 达。
+// 选形登记（统计先行，loop343 基线 stage 416 ts
+// 与全量 framework 777 ts 以 TS AST 复算，明细
+// stats343.txt，本轮取 D298 登记首选一实参字面实
+// 例方法形，stage 非并行非叶两面两处全收、全量
+// 三面三处残留 kernel/loop/intent 一面一处；并避
+// 开并行面 server-main、tools/personal、
+// tools/builtins、tool-catalog、registry 系、
+// capability 系、tools/team、agent-chat.js、
+// pages-app.js）：下一候选登记 startsWith(".")
+// stage 两面两处（skills/reference-files、
+// tools/github-pr，全量五面五处残留 runtime/
+// uploads、runtime/workspace-browser、tools/
+// registry，同本形元组 rest 可收）；次选登记
+// startsWith("/api/personal/") stage 两面两处含
+// 并行面 tools/personal 不取、startsWith("\\")/
+// startsWith("#") stage 各两面两处含 capability
+// 系不取、endsWith("\n") stage 三面五处含
+// capability 系不取。既有叶扩展登记不取：
+// Buffer.from 一实参 stage 非叶十一面十四处、
+// Object.freeze 一实参非叶两面八处含并行面
+// tools/team、Promise.all 一实参非叶仅并行面
+// tools/team 三处、Date.parse 一实参非叶四面六
+// 处（kernel/loop/golden308、tools/aux-fetch、
+// tools/capability55、tools/evidence311）、new
+// TextDecoder 一实参非叶两面七处含 capability
+// 系、new TextDecoder 零实参 stage 零处全量三面
+// 三处未入 stage；更大形超干净单批（Math.round、
+// JSON.parse、Math.min 二实参、JSON.stringify
+// 一实参、Math.floor、Date.now、Array.isArray、
+// new Set/Map 零实参，明细 stats343.txt）；sites
+// JS 未碰。
+// 零 import（String 原型成员）、不进 runtime/index
+// 公共面（同 D275/D276/D277/D283/D285/D289/D290/
+// D291/D292/D293/D294/D295/D296/D297/D298 口径）。
+
+export function includesNewline(
+  text: string,
+  ...args: [searchString: "\n"]
+): boolean {
+  return text.includes(...args);
+}
