@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Offline · Bot Work</title>
+<style>
+  :root{color-scheme:light dark}
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:24px;
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    background:#f3f3f3;color:#151617}
+  @media (prefers-color-scheme:dark){body{background:#0e0e0e;color:#f2f2f2}}
+  .card{max-width:420px;width:100%;text-align:center;padding:32px 24px;border-radius:24px;
+    background:rgba(127,127,127,.08)}
+  .mark{width:56px;height:56px;margin:0 auto 16px;border-radius:16px;display:grid;place-items:center;
+    background:rgba(127,127,127,.14)}
+  h1{font-size:22px;margin:0 0 10px;line-height:1.3}
+  p{margin:0 0 22px;line-height:1.65;opacity:.75;font-size:15px}
+  button{min-height:48px;padding:0 28px;border:0;border-radius:999px;font-size:16px;cursor:pointer;
+    background:#151617;color:#fff}
+  @media (prefers-color-scheme:dark){button{background:#f2f2f2;color:#0e0e0e}}
+</style>
+</head>
+<body>
+<main class="card">
+  <div class="mark" aria-hidden="true">
+    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+      <path d="M2 8.5C7.5 3.8 16.5 3.8 22 8.5M5 12.5c4-3.4 10-3.4 14 0M8.2 16.2c2.2-1.8 5.4-1.8 7.6 0"/>
+      <circle cx="12" cy="19.4" r="1" fill="currentColor" stroke="none"/>
+      <path d="M3 3l18 18"/>
+    </svg>
+  </div>
+  <h1 id="t">You are offline</h1>
+  <p id="s">This page could not load. Check your connection — it will reload by itself when the network returns. Anything you already sent stays saved on this device.</p>
+  <button id="r" type="button">Retry</button>
+</main>
+<script>
+(function () {
+  /* loopcont8: precached by sw.js as the navigation fallback. Self-contained
+     (no assets to fetch while offline); copy follows navigator.language
+     across the site's 15 languages, English fallback. */
+  var D = {
+    zh: ['你已离线', '页面没能加载。请检查网络——恢复后会自动重新加载。已经发出的内容仍保存在这台设备上。', '重试'],
+    tw: ['你已離線', '頁面未能載入。請檢查網路——恢復後會自動重新載入。已經送出的內容仍保存在這台裝置上。', '重試'],
+    ja: ['オフラインです', 'ページを読み込めませんでした。接続を確認してください——復旧すると自動で再読み込みします。送信済みの内容はこの端末に保存されています。', '再試行'],
+    ko: ['오프라인 상태입니다', '페이지를 불러오지 못했습니다. 연결을 확인하세요——복구되면 자동으로 다시 불러옵니다. 이미 보낸 내용은 이 기기에 저장되어 있습니다.', '다시 시도'],
+    es: ['Estás sin conexión', 'La página no pudo cargar. Revisa tu conexión: se recargará sola cuando vuelva la red. Lo que ya enviaste sigue guardado en este dispositivo.', 'Reintentar'],
+    fr: ['Vous êtes hors ligne', 'La page n’a pas pu se charger. Vérifiez votre connexion : elle se rechargera dès le retour du réseau. Ce que vous avez déjà envoyé reste enregistré sur cet appareil.', 'Réessayer'],
+    de: ['Du bist offline', 'Die Seite konnte nicht laden. Prüfe deine Verbindung – sie lädt von selbst neu, sobald das Netz zurück ist. Bereits Gesendetes bleibt auf diesem Gerät gespeichert.', 'Erneut versuchen'],
+    ru: ['Вы офлайн', 'Страница не загрузилась. Проверьте соединение — она перезагрузится сама, когда сеть вернётся. Уже отправленное сохранено на этом устройстве.', 'Повторить'],
+    pt: ['Você está offline', 'A página não carregou. Verifique sua conexão — ela recarrega sozinha quando a rede voltar. O que você já enviou continua salvo neste dispositivo.', 'Tentar de novo'],
+    it: ['Sei offline', 'La pagina non si è caricata. Controlla la connessione: si ricaricherà da sola quando la rete torna. Ciò che hai già inviato resta salvato su questo dispositivo.', 'Riprova'],
+    ar: ['أنت غير متصل', 'تعذّر تحميل الصفحة. تحقق من الاتصال — ستُعاد إعادة التحميل تلقائيًا عند عودة الشبكة. ما أرسلته بالفعل يبقى محفوظًا على هذا الجهاز.', 'إعادة المحاولة'],
+    hi: ['आप ऑफ़लाइन हैं', 'पेज लोड नहीं हो सका। अपना कनेक्शन जाँचें — नेटवर्क लौटते ही यह अपने आप फिर लोड होगा। जो आप भेज चुके हैं वह इस डिवाइस पर सहेजा है।', 'फिर कोशिश करें'],
+    id: ['Anda offline', 'Halaman tidak dapat dimuat. Periksa koneksi Anda — halaman akan dimuat ulang sendiri saat jaringan kembali. Yang sudah Anda kirim tetap tersimpan di perangkat ini.', 'Coba lagi'],
+    vi: ['Bạn đang ngoại tuyến', 'Trang không tải được. Hãy kiểm tra kết nối — trang sẽ tự tải lại khi có mạng. Nội dung bạn đã gửi vẫn được lưu trên thiết bị này.', 'Thử lại']
+  };
+  /* loop71: the language the user picked in the app (bw_lang cookie)
+     wins over the device language — an offline page in a different
+     language than the app reads as a different app. Same normalise
+     as the shell (zh-Hant -> tw, legacy in -> id); ar is RTL. */
+  var cookie71 = '';
+  try { cookie71 = decodeURIComponent((document.cookie.match(/(?:^|; )bw_lang=([^;]*)/) || [])[1] || ''); } catch (e) {}
+  var lang = String(cookie71 || navigator.language || 'en').toLowerCase().replace(/_/g, '-');
+  var key = (lang.indexOf('zh-tw') === 0 || lang.indexOf('zh-hk') === 0 || lang.indexOf('zh-mo') === 0
+    || lang.indexOf('zh-hant') === 0) ? 'tw' : lang.slice(0, 2) === 'in' ? 'id' : lang.slice(0, 2);
+  var c = D[key];
+  if (c) {
+    document.documentElement.lang = key === 'tw' ? 'zh-TW' : key;
+    document.documentElement.dir = key === 'ar' ? 'rtl' : 'ltr';
+    document.getElementById('t').textContent = c[0];
+    document.getElementById('s').textContent = c[1];
+    document.getElementById('r').textContent = c[2];
+    document.title = c[0] + ' · Bot Work';
+  }
+  document.getElementById('r').addEventListener('click', function () { location.reload(); });
+  window.addEventListener('online', function () { location.reload(); });
+})();
+</script>
+</body>
+</html>
