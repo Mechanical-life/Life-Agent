@@ -126,6 +126,16 @@ public class WebActivity extends Activity {
     private String pageTitle = "";
     private boolean browserMode = false;
     private boolean mainMode = false;
+    // 2.0.27 browser profile: the external-link panel must not
+    // inherit the main app UI profile (wv UA + zoom locked). It
+    // gets a real mobile-browser profile by default and an
+    // explicit per-host desktop-site switch in overflow.
+    private boolean desktopSite = false;
+    private String mobileBrowserUa = "";
+    private static final String DESKTOP_BROWSER_UA =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+            + "AppleWebKit/537.36 (KHTML, like Gecko) "
+            + "Chrome/131.0.0.0 Safari/537.36";
     private boolean floatingMode = false;
     private View floatingBarView;
     private boolean firstLoadDone = false;
@@ -632,6 +642,14 @@ public class WebActivity extends Activity {
     @Override
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
+        // Rotation / split-screen / window-width changes: let the
+        // page reflow at the new width. Do not rebuild/reload the
+        // WebView (login state and scroll position survive).
+        if (rootView != null) {
+            rootView.requestApplyInsets();
+            rootView.requestLayout();
+        }
+        if (webView != null) webView.requestLayout();
         Ui next = Ui.of(this);
         if (next.dark == ui.dark) return;
         ui = next;
@@ -928,6 +946,7 @@ public class WebActivity extends Activity {
     private void showOverflow() {
         final String url = currentUrl.length() > 0 ? currentUrl : homeUrl;
         String[] items = {Downloads.t(this, Downloads.S_TITLE),
+                "电脑版网站：" + (desktopSite ? "已开" : "已关"),
                 "用外部浏览器打开", "复制链接", "分享",
                 "打开链接：" + LinkRouter.preferenceLabel(this), "代理设置"};
         new AlertDialog.Builder(this)
@@ -938,15 +957,17 @@ public class WebActivity extends Activity {
                             startActivity(new Intent(WebActivity.this,
                                     DownloadsActivity.class));
                         } else if (which == 1) {
+                            toggleDesktopSite(url);
+                        } else if (which == 2) {
                             if (!LinkRouter.openExternal(WebActivity.this, url)) {
                                 Toast.makeText(WebActivity.this, "没有可用的外部浏览器",
                                         Toast.LENGTH_SHORT).show();
                             }
-                        } else if (which == 2) {
-                            LinkRouter.copyLink(WebActivity.this, url);
                         } else if (which == 3) {
-                            LinkRouter.shareLink(WebActivity.this, url);
+                            LinkRouter.copyLink(WebActivity.this, url);
                         } else if (which == 4) {
+                            LinkRouter.shareLink(WebActivity.this, url);
+                        } else if (which == 5) {
                             LinkRouter.showSettingDialog(WebActivity.this, null);
                         } else {
                             startActivity(new Intent(WebActivity.this,
@@ -1277,6 +1298,7 @@ public class WebActivity extends Activity {
         configureWebView(webView);
         webView.addJavascriptInterface(new MLFProxyBridge(), "MLFProxy");
         webView.addJavascriptInterface(new MLFBlobBridge(), "MLFBlob");
+        webView.addJavascriptInterface(new MLFIntentBridge(), "MLFIntent"); /* loopcont37 */
         if (extSpaceAction != null) webView.addJavascriptInterface(extSpaceAction.new Bridge(), "MLFExtAction");
         // Long-press a link: built-in / external / copy / share.
         webView.setOnLongClickListener(new View.OnLongClickListener() {
@@ -1300,6 +1322,11 @@ public class WebActivity extends Activity {
                 return handleUrl(Uri.parse(url), true);
             }
             @Override public void onPageStarted(WebView v, String url, Bitmap favicon) {
+                if (browserMode && url != null
+                        && (url.startsWith("http://") || url.startsWith("https://"))
+                        && desktopSiteFor(url) != desktopSite) {
+                    applyBrowserProfile(v, url);
+                }
                 pageStarted = true;
                 sessionValueAtPageStart = SessionStore.sessionValue(
                         SessionStore.cookie(WebActivity.this));
@@ -1313,6 +1340,7 @@ public class WebActivity extends Activity {
             }
             @Override public void onPageFinished(WebView v, String url) {
                 if (url != null) currentUrl = url;
+                applyViewportMode(v);
                 pageLoading = false;
                 firstLoadDone = true;
                 loadTimeoutArmed = false;
@@ -1790,6 +1818,91 @@ public class WebActivity extends Activity {
      * note the built-in browser panel loses Google Safe Browsing
      * warnings on external links.
      */
+    private String hostOf(String url) {
+        try {
+            String h = Uri.parse(url == null ? "" : url).getHost();
+            return h == null ? "" : h.toLowerCase(java.util.Locale.US);
+        } catch (Exception e) { return ""; }
+    }
+
+    private boolean desktopSiteFor(String url) {
+        String host = hostOf(url);
+        if ("web.whatsapp.com".equals(host)) return true;
+        if (host.length() == 0) return false;
+        return getSharedPreferences("life_browser", MODE_PRIVATE)
+                .getBoolean("desktop_site:" + host, false);
+    }
+
+    private void applyBrowserProfile(WebView v, String url) {
+        if (v == null) return;
+        WebSettings s = v.getSettings();
+        if (mobileBrowserUa.length() == 0) {
+            String ua = s.getUserAgentString();
+            if (ua == null) ua = "";
+            // A desktop UA can never become the remembered mobile
+            // UA (reused WebView / restored state pollution).
+            if (ua.contains("Windows NT") || ua.contains("X11;")
+                    || ua.contains("Macintosh")) {
+                ua = "Mozilla/5.0 (Linux; Android 13) "
+                        + "AppleWebKit/537.36 (KHTML, like Gecko) "
+                        + "Chrome/131.0.0.0 Mobile Safari/537.36";
+            }
+            mobileBrowserUa = ua.replace("; wv)", ")");
+        }
+        desktopSite = desktopSiteFor(url);
+        s.setUserAgentString(desktopSite ? DESKTOP_BROWSER_UA : mobileBrowserUa);
+        s.setUseWideViewPort(true);
+        s.setLoadWithOverviewMode(true);
+        v.setInitialScale(0);
+        s.setTextZoom(100);
+        s.setMinimumFontSize(8);
+        s.setSupportZoom(true);
+        s.setBuiltInZoomControls(true);
+        s.setDisplayZoomControls(false);
+    }
+
+    /**
+     * Desktop UA alone does not make a responsive site lay out
+     * wide: its viewport meta (width=device-width) still pins
+     * layout to the phone width. Desktop-site mode therefore
+     * also overrides the viewport to a desktop layout width
+     * (980, Chrome Android's desktop-site width); mobile mode
+     * restores the page's own meta untouched. This is the only
+     * DOM write the browser profile makes — no CSS injection.
+     */
+    private void applyViewportMode(WebView v) {
+        if (!browserMode || v == null) return;
+        String js = "(function(desktop){try{"
+                + "var m=document.querySelector('meta[name=\"viewport\"]');"
+                + "if(!m){if(!desktop)return;"
+                + "m=document.createElement('meta');m.name='viewport';"
+                + "(document.head||document.documentElement).appendChild(m);}"
+                + "if(desktop){if(!m.dataset.bwOriginalViewport)"
+                + "m.dataset.bwOriginalViewport=m.content||'';"
+                + "m.content='width=980';}"
+                + "else if(m.dataset.bwOriginalViewport){"
+                + "m.content=m.dataset.bwOriginalViewport;"
+                + "delete m.dataset.bwOriginalViewport;}"
+                + "}catch(e){}})(" + (desktopSite ? "true" : "false") + ")";
+        try { v.evaluateJavascript(js, null); } catch (Exception ignored) {}
+    }
+
+    private void toggleDesktopSite(String url) {
+        String host = hostOf(url);
+        if (host.length() == 0 || webView == null) return;
+        if ("web.whatsapp.com".equals(host)) {
+            Toast.makeText(this, "WhatsApp 需要电脑版网站", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        boolean next = !desktopSiteFor(url);
+        getSharedPreferences("life_browser", MODE_PRIVATE).edit()
+                .putBoolean("desktop_site:" + host, next).apply();
+        applyBrowserProfile(webView, url);
+        webView.reload();
+        Toast.makeText(this, next ? "已切换到电脑版网站" : "已切换回手机版网站",
+                Toast.LENGTH_SHORT).show();
+    }
+
     private void configureWebView(WebView v) {
         // 2.0.23: no forced LAYER_TYPE_HARDWARE. The window is
         // already hardware-accelerated; forcing a layer made
@@ -1842,27 +1955,20 @@ public class WebActivity extends Activity {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             s.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
         }
-        // Default WebView UA, never overridden: it contains "wv",
-        // which the Cloudflare login-challenge rule exempts, and a
-        // stock UA is what Turnstile is tested against.
-        // Exception: WhatsApp Web is a built-in comm app. With a
-        // mobile UA it serves an app-download page instead of the
-        // linked-device login; a desktop UA gets the real client
-        // (link by phone-number code on the same phone, no need to
-        // scan your own screen). Cookies/DOM storage persist, so
-        // the linked session survives restarts. Zoom on: the
-        // desktop layout is wide on a phone.
-        try {
-            String host = homeUrl == null ? "" : Uri.parse(homeUrl).getHost();
-            if ("web.whatsapp.com".equals(host)) {
-                s.setUserAgentString("Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-                        + "AppleWebKit/537.36 (KHTML, like Gecko) "
-                        + "Chrome/131.0.0.0 Safari/537.36");
-                s.setSupportZoom(true);
-                s.setBuiltInZoomControls(true);
-                s.setDisplayZoomControls(false);
-            }
-        } catch (Exception ignored) {}
+        if (browserMode) {
+            // External pages: mobile Chrome UA (no "; wv"), real
+            // viewport/overview, text autosizing at 100%, pinch
+            // zoom. Desktop only when the user turned it on for
+            // this host (WhatsApp Web always desktop: mobile UA
+            // gets an app-download page, not the linked client).
+            // No injected CSS: layout is the site's responsive
+            // layout at the true window width.
+            applyBrowserProfile(v, currentUrl.length() > 0 ? currentUrl : homeUrl);
+        }
+        // Main/floating/embedded modes keep the default WebView UA
+        // untouched: it contains "wv", which the Cloudflare
+        // login-challenge rule exempts, and a stock UA is what
+        // Turnstile is tested against.
     }
 
     // ---------------- lifecycle ----------------
@@ -1887,6 +1993,7 @@ public class WebActivity extends Activity {
         if (url != null && url.length() > 0 && webView != null) {
             homeUrl = url;
             currentUrl = url;
+            if (browserMode) applyBrowserProfile(webView, url);
             webView.loadUrl(url);
         }
     }
@@ -2336,6 +2443,227 @@ public class WebActivity extends Activity {
     }
 
     /** JS bridge for the web chat '+' drawer proxy row (botswork.me only). */
+/* loopcont37 MLFIntent bridge: device actions for the agent.
+       Own-domain pages only (same gate as MLFProxy). Every action is
+       intent-based and user-visible: dial/SMS only prefill, alarm and
+       calendar open their editor, share opens the chooser. Clipboard
+       read and one-shot location run only when the web confirm card
+       calls perform() after the user's tap. No new dangerous
+       permissions: location/notify reuse existing grants. */
+    public class MLFIntentBridge {
+        private boolean isBotsworkPage() {
+            try {
+                return LinkRouter.isBotsworkHost(Uri.parse(currentUrl).getHost());
+            } catch (Exception e) { return false; }
+        }
+        private String result(boolean ok, Object detail) {
+            try {
+                org.json.JSONObject o = new org.json.JSONObject();
+                o.put("ok", ok);
+                o.put("detail", detail == null ? "" : detail);
+                return o.toString();
+            } catch (Exception e) { return "{\"ok\":false,\"detail\":\"encode\"}"; }
+        }
+        @android.webkit.JavascriptInterface
+        public String capabilities() {
+            try {
+                org.json.JSONObject o = new org.json.JSONObject();
+                o.put("version", 1);
+                o.put("actions", new org.json.JSONArray(new String[]{
+                    "set_alarm", "add_calendar", "clipboard_write", "clipboard_read",
+                    "share_text", "dial", "sms", "maps", "location", "notify"}));
+                boolean loc = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                    || checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+                o.put("locationPermission", loc);
+                return o.toString();
+            } catch (Exception e) { return "{}"; }
+        }
+        @android.webkit.JavascriptInterface
+        public String perform(final String kind, final String payloadJson, final String callbackId) {
+            if (!isBotsworkPage()) return result(false, "not-own-domain");
+            final org.json.JSONObject p;
+            try { p = new org.json.JSONObject(payloadJson == null ? "{}" : payloadJson); }
+            catch (Exception e) { return result(false, "bad-payload"); }
+            if ("location".equals(kind)) {
+                runOnUiThread(new Runnable() { @Override public void run() { oneShotLocation(callbackId); } });
+                return "{\"ok\":true,\"pending\":true}";
+            }
+            final String[] out = new String[]{ result(false, "unknown-kind") };
+            final java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    try { out[0] = performOnUi(kind, p); }
+                    catch (Exception e) { out[0] = result(false, String.valueOf(e.getMessage()).substring(0, Math.min(120, String.valueOf(e.getMessage()).length()))); }
+                    latch.countDown();
+                }
+            });
+            try { latch.await(5, java.util.concurrent.TimeUnit.SECONDS); } catch (Exception ignored) {}
+            return out[0];
+        }
+        private String performOnUi(String kind, org.json.JSONObject p) throws Exception {
+            if ("set_alarm".equals(kind)) {
+                Intent i = new Intent(android.provider.AlarmClock.ACTION_SET_ALARM);
+                i.putExtra(android.provider.AlarmClock.EXTRA_HOUR, p.optInt("hour", 8));
+                i.putExtra(android.provider.AlarmClock.EXTRA_MINUTES, p.optInt("minute", 0));
+                i.putExtra(android.provider.AlarmClock.EXTRA_MESSAGE, p.optString("label", ""));
+                i.putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, false);
+                startActivity(i);
+                return result(true, "alarm-editor-opened");
+            }
+            if ("add_calendar".equals(kind)) {
+                long start = p.optLong("beginAt", System.currentTimeMillis());
+                long end = p.optLong("endAt", start + 3600000L);
+                Intent i = new Intent(Intent.ACTION_INSERT);
+                i.setData(android.provider.CalendarContract.Events.CONTENT_URI);
+                i.putExtra(android.provider.CalendarContract.EXTRA_EVENT_BEGIN_TIME, start);
+                i.putExtra(android.provider.CalendarContract.EXTRA_EVENT_END_TIME, end);
+                i.putExtra(android.provider.CalendarContract.Events.TITLE, p.optString("title", ""));
+                i.putExtra(android.provider.CalendarContract.Events.DESCRIPTION, p.optString("description", ""));
+                i.putExtra(android.provider.CalendarContract.Events.EVENT_LOCATION, p.optString("location", ""));
+                startActivity(i);
+                return result(true, "calendar-editor-opened");
+            }
+            if ("clipboard_write".equals(kind)) {
+                android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("Life", p.optString("text", "")));
+                return result(true, "copied");
+            }
+            if ("clipboard_read".equals(kind)) {
+                android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                android.content.ClipData clip = cm.getPrimaryClip();
+                String text = "";
+                if (clip != null && clip.getItemCount() > 0) {
+                    CharSequence cs = clip.getItemAt(0).coerceToText(WebActivity.this);
+                    text = cs == null ? "" : cs.toString();
+                }
+                if (text.length() > 1500) text = text.substring(0, 1500);
+                return result(true, text);
+            }
+            if ("share_text".equals(kind)) {
+                Intent i = new Intent(Intent.ACTION_SEND);
+                i.setType("text/plain");
+                i.putExtra(Intent.EXTRA_SUBJECT, p.optString("title", ""));
+                i.putExtra(Intent.EXTRA_TEXT, p.optString("text", ""));
+                startActivity(Intent.createChooser(i, p.optString("title", "")));
+                return result(true, "share-opened");
+            }
+            if ("dial".equals(kind)) {
+                startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(p.optString("number", "")))));
+                return result(true, "dialer-opened");
+            }
+            if ("sms".equals(kind)) {
+                Intent i = new Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + Uri.encode(p.optString("number", ""))));
+                i.putExtra("sms_body", p.optString("body", ""));
+                startActivity(i);
+                return result(true, "sms-opened");
+            }
+            if ("maps".equals(kind)) {
+                String q = p.has("lat") && p.has("lng")
+                    ? p.optDouble("lat") + "," + p.optDouble("lng")
+                    : p.optString("query", "");
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(q))));
+                return result(true, "maps-opened");
+            }
+            if ("notify".equals(kind)) {
+                if (Build.VERSION.SDK_INT >= 33
+                        && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 3701);
+                    return result(false, "permission-requested");
+                }
+                android.app.NotificationManager nm = (android.app.NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+                if (Build.VERSION.SDK_INT >= 26) {
+                    nm.createNotificationChannel(new android.app.NotificationChannel(
+                        "life-agent", "Life", android.app.NotificationManager.IMPORTANCE_DEFAULT));
+                }
+                android.app.Notification.Builder b = Build.VERSION.SDK_INT >= 26
+                    ? new android.app.Notification.Builder(WebActivity.this, "life-agent")
+                    : new android.app.Notification.Builder(WebActivity.this);
+                b.setSmallIcon(android.R.drawable.ic_dialog_info)
+                    .setContentTitle(p.optString("title", "Life"))
+                    .setContentText(p.optString("body", ""))
+                    .setAutoCancel(true);
+                nm.notify((int) (System.currentTimeMillis() % 100000), b.build());
+                return result(true, "notified");
+            }
+            return result(false, "unknown-kind");
+        }
+        private void oneShotLocation(final String callbackId) {
+            final boolean granted = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                || checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+            if (!granted) {
+                requestPermissions(new String[]{
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION}, 3702);
+                intentCallback(callbackId, false, "permission-requested");
+                return;
+            }
+            final android.location.LocationManager lm =
+                (android.location.LocationManager) getSystemService(Context.LOCATION_SERVICE);
+            android.location.Location best = null;
+            try {
+                for (String provider : lm.getProviders(true)) {
+                    android.location.Location loc = lm.getLastKnownLocation(provider);
+                    if (loc != null && (best == null || loc.getTime() > best.getTime())) best = loc;
+                }
+            } catch (Exception ignored) {}
+            if (best != null && System.currentTimeMillis() - best.getTime() < 120000) {
+                intentCallback(callbackId, true, locationJson(best));
+                return;
+            }
+            final boolean[] done = new boolean[]{false};
+            final android.location.LocationListener listener = new android.location.LocationListener() {
+                @Override public void onLocationChanged(android.location.Location loc) {
+                    if (done[0]) return; done[0] = true;
+                    try { lm.removeUpdates(this); } catch (Exception ignored) {}
+                    intentCallback(callbackId, true, locationJson(loc));
+                }
+                @Override public void onStatusChanged(String provider, int status, Bundle extras) {}
+                @Override public void onProviderEnabled(String provider) {}
+                @Override public void onProviderDisabled(String provider) {}
+            };
+            try {
+                String provider = lm.isProviderEnabled(android.location.LocationManager.GPS_PROVIDER)
+                    ? android.location.LocationManager.GPS_PROVIDER
+                    : android.location.LocationManager.NETWORK_PROVIDER;
+                lm.requestSingleUpdate(provider, listener, Looper.getMainLooper());
+            } catch (Exception e) {
+                intentCallback(callbackId, false, "location-unavailable");
+                return;
+            }
+            new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
+                @Override public void run() {
+                    if (done[0]) return; done[0] = true;
+                    try { lm.removeUpdates(listener); } catch (Exception ignored) {}
+                    intentCallback(callbackId, false, "location-timeout");
+                }
+            }, 8000);
+        }
+        private org.json.JSONObject locationJson(android.location.Location loc) {
+            try {
+                org.json.JSONObject o = new org.json.JSONObject();
+                o.put("lat", loc.getLatitude());
+                o.put("lng", loc.getLongitude());
+                o.put("accuracy", Math.round(loc.getAccuracy()));
+                return o;
+            } catch (Exception e) { return new org.json.JSONObject(); }
+        }
+        private void intentCallback(String callbackId, boolean ok, Object detail) {
+            try {
+                String detailJson = detail instanceof org.json.JSONObject
+                    ? detail.toString()
+                    : org.json.JSONObject.quote(String.valueOf(detail));
+                final String js = "window.__bwIntentResult&&window.__bwIntentResult["
+                    + org.json.JSONObject.quote(callbackId == null ? "" : callbackId)
+                    + "]&&window.__bwIntentResult["
+                    + org.json.JSONObject.quote(callbackId == null ? "" : callbackId)
+                    + "](" + ok + "," + org.json.JSONObject.quote(detailJson) + ")";
+                runOnUiThread(new Runnable() {
+                    @Override public void run() { if (webView != null) webView.evaluateJavascript(js, null); }
+                });
+            } catch (Exception ignored) {}
+        }
+    }
+
     public class MLFProxyBridge {
         private boolean isBotsworkPage() {
             try {

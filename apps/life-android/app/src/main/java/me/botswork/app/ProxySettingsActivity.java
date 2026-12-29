@@ -6,6 +6,7 @@ import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.text.InputType;
+import android.text.method.PasswordTransformationMethod;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.AdapterView;
@@ -54,7 +55,7 @@ public class ProxySettingsActivity extends Activity {
     // Theme palette: follows system dark/light (Life matches
     // botswork.me dark #1C1C1C / light; Life matches its Chrome-like
     // neutral #202124 / white, honouring its 夜间模式 preference).
-    // No hardcoded light-only colours (2026-12-12: new pages did
+    // No hardcoded light-only colours (Liam 2026-12-12: new pages did
     // not follow system/website theme).
     private boolean dark;
     private int cBg, cCard, cFg, cSub, cHint, cBorder, cBtnBg, cBtnFg;
@@ -223,7 +224,7 @@ public class ProxySettingsActivity extends Activity {
         });
 
         bypassCheck = new CheckBox(this);
-        bypassCheck.setText(AppConfig.SERVICE_HOST + " 等自己的网站直连（推荐）");
+        bypassCheck.setText("botswork.me 等自己的网站直连（推荐）");
         bypassCheck.setTextColor(cFg);
         bypassCheck.setTextSize(15);
         bypassCheck.setButtonTintList(new ColorStateList(
@@ -231,7 +232,7 @@ public class ProxySettingsActivity extends Activity {
                 new int[]{dark ? 0xFFE8EAED : 0xFF333333, 0xFF888888}));
         bypassCheck.setChecked(true);
         root.addView(bypassCheck);
-        final TextView bypassWarn = note("注意：取消勾选后，" + AppConfig.SERVICE_HOST + " 也会走代理节点，"
+        final TextView bypassWarn = note("注意：取消勾选后，botswork.me 也会走代理节点，"
                 + "节点连不上时 App 本身会打不开。建议保持勾选。");
         bypassWarn.setTextColor(dark ? 0xFFF28B82 : 0xFFB00020);
         bypassWarn.setVisibility(View.GONE);
@@ -249,7 +250,7 @@ public class ProxySettingsActivity extends Activity {
             // system VPN off). No toggle to get wrong.
             bypassCheck.setVisibility(View.GONE);
             bypassWarn.setVisibility(View.GONE);
-            root.addView(note("Life 的页面（" + AppConfig.SERVICE_HOST + "）也会走代理：国内直连经常打不开，"
+            root.addView(note("Life 的页面（botswork.me）也会走代理：国内直连经常打不开，"
                     + "在非自由网络下就靠这个代理进 App。节点连不上时，加载失败页可以一键关闭代理。"));
         }
 
@@ -673,7 +674,17 @@ public class ProxySettingsActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.bottomMargin = dp(8);
         e.setLayoutParams(lp);
-        if (password) e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        // Single-line first, input type after, explicit mask
+        // last: setSingleLine after a password input type can
+        // reset the transformation on some ROMs and show the
+        // password in plain text (Life 2.0.29, same fix as the
+        // login page; every password field in the app follows
+        // this order).
+        if (password) {
+            e.setSingleLine(true);
+            e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+            e.setTransformationMethod(PasswordTransformationMethod.getInstance());
+        }
         return e;
     }
 

@@ -16,7 +16,7 @@ import android.widget.Toast;
 import java.util.Locale;
 
 /**
- * Single link-routing policy for the whole app (product rule, 2026-12-12:
+ * Single link-routing policy for the whole app (Liam 2026-12-12:
  * every link opened inside the app goes to the built-in browser
  * first; the external browser is an explicit option).
  *
@@ -93,8 +93,7 @@ public final class LinkRouter {
     // ---------------- classification ----------------
 
     public static boolean isBotsworkHost(String host) {
-        return host != null && (host.equals(AppConfig.SERVICE_HOST)
-                || host.endsWith(AppConfig.SERVICE_DOMAIN_SUFFIX));
+        return host != null && (host.equals("botswork.me") || host.endsWith(".botswork.me"));
     }
 
     public static boolean isTelegramHost(String host) {
@@ -371,17 +370,13 @@ public final class LinkRouter {
             i.setPackage("me.lifebrowser.app");
             activity.startActivity(i);
         } catch (Exception e) {
-            if (AppConfig.COMPANION_BROWSER_DOWNLOAD_URL.length() > 0) {
-                Toast.makeText(activity, "还没装生命浏览器，正在打开下载页", Toast.LENGTH_LONG).show();
-                openInApp(activity, AppConfig.COMPANION_BROWSER_DOWNLOAD_URL, "生命浏览器");
-            } else {
-                Toast.makeText(activity, "还没装生命浏览器", Toast.LENGTH_LONG).show();
-            }
+            Toast.makeText(activity, "还没装生命浏览器，正在打开下载页", Toast.LENGTH_LONG).show();
+            openInApp(activity, "https://kr.botswork.me/life-browser/", "生命浏览器");
         }
     }
 
     /**
-     * Life independent space (product rule, 2026-12-13): external apps
+     * Life independent space (Liam 2026-12-13): external apps
      * open inside Life itself, never via the Cloud Space app.
      * mlfspace://app/<id> opens the app's web session in the
      * built-in browser container (device cookies/downloads);

@@ -9,9 +9,11 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.InputType;
+import android.text.method.PasswordTransformationMethod;
 import android.view.Gravity;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
@@ -54,6 +56,29 @@ public class LoginActivity extends Activity {
     private LinearLayout oauthButton;
     private LinearLayout magicButton;
     private LinearLayout tgButton;
+    private LinearLayout githubButton;
+    private LinearLayout googleButton;
+    private TextView registerEntry;
+    private ScrollView loginScroll;
+    private ScrollView registerScroll;
+    private boolean showingRegister = false;
+    private EditText regEmailInput;
+    private EditText regNickInput;
+    private EditText regPasswordInput;
+    private EditText regCodeInput;
+    private TextView regErrorView;
+    private TextView regSendButton;
+    private TextView regSubmitButton;
+    private CheckBox regTosCheck;
+    /** Server pendingToken from register/code (pwfix1); the
+     *  verify call names the registration by this token, not
+     *  by email. Memory only, tied to the email it was issued
+     *  for; cleared on success/expiry. */
+    private String regPendingToken = "";
+    private String regPendingEmail = "";
+    private ProgressBar regProgress;
+    private boolean regBusy = false;
+    private long regCooldownUntil = 0;
     private TextView magicLabel;
     private LinearLayout tgPendingBlock;
     private ProgressBar progress;
@@ -116,12 +141,13 @@ public class LoginActivity extends Activity {
 
     private void buildUi() {
         ScrollView scroll = new ScrollView(this);
+        loginScroll = scroll;
         scroll.setBackgroundColor(ui.bg);
         scroll.setFillViewport(true);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setGravity(Gravity.CENTER_HORIZONTAL);
-        root.setPadding(Ui.dp(this, 28), Ui.dp(this, 56),
+        root.setPadding(Ui.dp(this, 28), Ui.dp(this, 40),
                 Ui.dp(this, 28), Ui.dp(this, 32));
         scroll.addView(root);
 
@@ -138,7 +164,7 @@ public class LoginActivity extends Activity {
         sub.setTextColor(ui.sub);
         sub.setTextSize(15);
         sub.setGravity(Gravity.CENTER);
-        sub.setPadding(0, Ui.dp(this, 8), 0, Ui.dp(this, 28));
+        sub.setPadding(0, Ui.dp(this, 8), 0, Ui.dp(this, 20));
         root.addView(sub);
 
         if (safeMode) buildSafeModeBlock(root);
@@ -187,6 +213,37 @@ public class LoginActivity extends Activity {
         }
         root.addView(tgButton);
 
+        // GitHub / Google rows (2.0.29): the website-account
+        // app-authorize PKCE flow plus &provider=github|google
+        // (server contract pwfix1); signed out the server goes
+        // straight to that provider, unconfigured providers
+        // fall back to its login page, so no dead button.
+        githubButton = rowButton(Ui.ICON_GITHUB,
+                AuthStrings.t(this, AuthStrings.GH_BTN), false);
+        githubButton.setLayoutParams(rowLp(10));
+        githubButton.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                startProvider("github");
+            }
+        });
+        if (QuickLogin.providerHidden(this, "github")) {
+            githubButton.setVisibility(View.GONE);
+        }
+        root.addView(githubButton);
+
+        googleButton = rowButton(Ui.ICON_GOOGLE,
+                AuthStrings.t(this, AuthStrings.GOOGLE_BTN), false);
+        googleButton.setLayoutParams(rowLp(10));
+        googleButton.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                startProvider("google");
+            }
+        });
+        if (QuickLogin.providerHidden(this, "google")) {
+            googleButton.setVisibility(View.GONE);
+        }
+        root.addView(googleButton);
+
         // Telegram waiting state: visible while polling, with a
         // cancel that stops the poll for good.
         tgPendingBlock = new LinearLayout(this);
@@ -224,7 +281,7 @@ public class LoginActivity extends Activity {
         orText.setTextColor(ui.hint);
         orText.setTextSize(13);
         orText.setGravity(Gravity.CENTER);
-        orText.setPadding(0, Ui.dp(this, 26), 0, Ui.dp(this, 14));
+        orText.setPadding(0, Ui.dp(this, 20), 0, Ui.dp(this, 12));
         root.addView(orText);
 
         emailInput = input("邮箱", InputType.TYPE_CLASS_TEXT
@@ -272,6 +329,32 @@ public class LoginActivity extends Activity {
             @Override public void onClick(View v) { doLogin(); }
         });
         root.addView(loginButton);
+
+        // Register entry (2.0.29). Hidden persistently once the
+        // server says the register endpoints are unavailable
+        // (404/501), same mechanism as magic/Telegram.
+        registerEntry = new TextView(this);
+        registerEntry.setText(AuthStrings.t(this,
+                AuthStrings.REG_ENTRY));
+        registerEntry.setTextColor(ui.fg);
+        registerEntry.setTextSize(15);
+        registerEntry.setGravity(Gravity.CENTER);
+        registerEntry.setMinHeight(Ui.dp(this, 48));
+        registerEntry.setPadding(Ui.dp(this, 16), Ui.dp(this, 12),
+                Ui.dp(this, 16), Ui.dp(this, 12));
+        LinearLayout.LayoutParams regLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        regLp.topMargin = Ui.dp(this, 6);
+        regLp.gravity = Gravity.CENTER_HORIZONTAL;
+        registerEntry.setLayoutParams(regLp);
+        registerEntry.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { showRegister(); }
+        });
+        if (QuickLogin.registerHidden(this)) {
+            registerEntry.setVisibility(View.GONE);
+        }
+        root.addView(registerEntry);
 
         progress = new ProgressBar(this);
         progress.setVisibility(View.GONE);
@@ -486,8 +569,23 @@ public class LoginActivity extends Activity {
         e.setHintTextColor(ui.hint);
         e.setTextColor(ui.fg);
         e.setTextSize(16);
-        e.setInputType(inputType);
+        // Order matters (2.0.29 plain-text password fix):
+        // setSingleLine AFTER a password input type resets the
+        // transformation on some ROMs (seen on MyOS 13), so the
+        // password showed in plain text. Single-line first,
+        // input type second, explicit mask last as a belt-and-
+        // braces guarantee for every password field.
         e.setSingleLine(true);
+        e.setInputType(inputType);
+        int variation = inputType & InputType.TYPE_MASK_VARIATION;
+        if (variation == InputType.TYPE_TEXT_VARIATION_PASSWORD
+                || variation
+                        == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
+                || variation
+                        == InputType.TYPE_NUMBER_VARIATION_PASSWORD) {
+            e.setTransformationMethod(
+                    PasswordTransformationMethod.getInstance());
+        }
         e.setMinHeight(Ui.dp(this, 52));
         e.setPadding(Ui.dp(this, 16), Ui.dp(this, 14), Ui.dp(this, 16), Ui.dp(this, 14));
         e.setBackground(ui.box(ui.card, ui.border, 14, this));
@@ -530,6 +628,9 @@ public class LoginActivity extends Activity {
         setRowEnabled(oauthButton, !b);
         setRowEnabled(magicButton, !b);
         setRowEnabled(tgButton, !b);
+        setRowEnabled(githubButton, !b);
+        setRowEnabled(googleButton, !b);
+        setRowEnabled(registerEntry, !b);
     }
 
     private void setRowEnabled(View row, boolean enabled) {
@@ -619,8 +720,28 @@ public class LoginActivity extends Activity {
         }
     }
 
+    private void startProvider(String provider) {
+        if (busy) return;
+        errorView.setVisibility(View.GONE);
+        String url = QuickLogin.beginProviderOAuth(this, provider);
+        if (url == null) {
+            showError(AuthStrings.t(this, AuthStrings.SESSION_BROKEN));
+            return;
+        }
+        // System browser, same as website-account OAuth: the
+        // provider sign-in and its session live there, the app
+        // only receives the authorization code by deep link.
+        if (!QuickLogin.openInBrowser(this, url)) {
+            QuickLogin.clearPending(this);
+            showError(AuthStrings.t(this, AuthStrings.BROWSER_FAILED));
+        }
+    }
+
     private void handleDeepLink(Uri uri) {
         if (uri == null) return;
+        // Notices/errors for deep-link results live on the
+        // login page; never leave them on a hidden page.
+        if (showingRegister) showLogin();
         if (QuickLogin.isOAuthCallback(uri)) {
             handleOAuthCallback(uri);
         } else if (QuickLogin.isMagicLink(uri)) {
@@ -646,6 +767,25 @@ public class LoginActivity extends Activity {
             // Forged/stale callback: refuse, keep the real
             // pending flow (if any) untouched.
             showNotice(AuthStrings.t(this, AuthStrings.OAUTH_MISMATCH));
+            return;
+        }
+        if ("provider_unavailable".equals(cb.error)
+                || "unsupported_provider".equals(cb.error)
+                || "not_configured".equals(cb.error)) {
+            // Channel not configured on the server: hide that
+            // row persistently (7-day re-probe) instead of
+            // leaving a dead button.
+            QuickLogin.markProviderUnavailable(this, cb.provider);
+            if ("github".equals(cb.provider)
+                    && githubButton != null) {
+                githubButton.setVisibility(View.GONE);
+            }
+            if ("google".equals(cb.provider)
+                    && googleButton != null) {
+                googleButton.setVisibility(View.GONE);
+            }
+            showNotice(AuthStrings.t(this,
+                    AuthStrings.PROVIDER_UNAVAILABLE));
             return;
         }
         if ("access_denied".equals(cb.error)) {
@@ -917,6 +1057,489 @@ public class LoginActivity extends Activity {
         }
     }
 
+    // ---------------- register (2.0.29) ----------------
+
+    /**
+     * Register page, same tokens/components as the login page.
+     * Email + password (masked, >= 10) + email code + optional
+     * nickname + terms checkbox (server contract pwfix1).
+     * The code request carries the password once with
+     * tos:true (nothing is sent until the box is ticked);
+     * the server keeps only its hash in the pending payload
+     * and answers {pendingToken,expiresIn,resendAfter} with
+     * the same shape whether or not the email is registered.
+     * Verify sends pendingToken + code + device (no email,
+     * no password resend) and returns the login session
+     * shape, saved through the same onLoginOk as every other
+     * path. A 404/501 register_unavailable from either
+     * endpoint hides the register entry persistently
+     * (magic/Telegram mechanism) and returns to the login
+     * page with plain copy -- never a dead entry.
+     */
+    private void showRegister() {
+        if (busy) return;
+        if (registerScroll == null) buildRegisterUi();
+        String email = emailInput.getText().toString().trim();
+        if (regEmailInput.getText().toString().trim().length() == 0
+                && email.length() > 0) {
+            regEmailInput.setText(email);
+        }
+        showingRegister = true;
+        setContentView(registerScroll);
+    }
+
+    private void showLogin() {
+        showingRegister = false;
+        if (regEmailInput != null) {
+            String email = regEmailInput.getText().toString().trim();
+            if (email.length() > 0) emailInput.setText(email);
+        }
+        setContentView(loginScroll);
+    }
+
+    private void buildRegisterUi() {
+        ScrollView scroll = new ScrollView(this);
+        scroll.setBackgroundColor(ui.bg);
+        scroll.setFillViewport(true);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setGravity(Gravity.CENTER_HORIZONTAL);
+        root.setPadding(Ui.dp(this, 28), Ui.dp(this, 40),
+                Ui.dp(this, 28), Ui.dp(this, 32));
+        scroll.addView(root);
+
+        // Back row: 48dp target, chevron flipped by label order
+        // is not needed -- a plain text link reads clearly in
+        // every shipped language (RTL included).
+        TextView back = new TextView(this);
+        back.setText(AuthStrings.t(this, AuthStrings.REG_HAVE));
+        back.setTextColor(ui.sub);
+        back.setTextSize(15);
+        back.setGravity(Gravity.CENTER);
+        back.setMinHeight(Ui.dp(this, 48));
+        back.setPadding(Ui.dp(this, 12), Ui.dp(this, 12),
+                Ui.dp(this, 12), Ui.dp(this, 12));
+        back.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { showLogin(); }
+        });
+        root.addView(back);
+
+        TextView title = new TextView(this);
+        title.setText(AuthStrings.t(this, AuthStrings.REG_TITLE));
+        title.setTextColor(ui.fg);
+        title.setTextSize(28);
+        title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        title.setGravity(Gravity.CENTER);
+        title.setPadding(0, Ui.dp(this, 16), 0, 0);
+        root.addView(title);
+
+        TextView sub = new TextView(this);
+        sub.setText(AuthStrings.t(this, AuthStrings.REG_SUB));
+        sub.setTextColor(ui.sub);
+        sub.setTextSize(14);
+        sub.setLineSpacing(0, 1.35f);
+        sub.setGravity(Gravity.CENTER);
+        sub.setPadding(Ui.dp(this, 8), Ui.dp(this, 8),
+                Ui.dp(this, 8), Ui.dp(this, 28));
+        root.addView(sub);
+
+        regEmailInput = input(AuthStrings.t(this, AuthStrings.REG_EMAIL),
+                InputType.TYPE_CLASS_TEXT
+                        | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+        regEmailInput.setImeOptions(EditorInfo.IME_ACTION_NEXT);
+        root.addView(regEmailInput);
+
+        regNickInput = input(AuthStrings.t(this, AuthStrings.REG_NICK),
+                InputType.TYPE_CLASS_TEXT
+                        | InputType.TYPE_TEXT_VARIATION_PERSON_NAME);
+        regNickInput.setImeOptions(EditorInfo.IME_ACTION_NEXT);
+        regNickInput.setLayoutParams(rowLp(14));
+        root.addView(regNickInput);
+
+        regPasswordInput = input(
+                AuthStrings.t(this, AuthStrings.REG_PASSWORD),
+                InputType.TYPE_CLASS_TEXT
+                        | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        regPasswordInput.setImeOptions(EditorInfo.IME_ACTION_NEXT);
+        regPasswordInput.setLayoutParams(rowLp(14));
+        root.addView(regPasswordInput);
+
+        // Code field + send button on one row; both >= 52dp.
+        LinearLayout codeRow = new LinearLayout(this);
+        codeRow.setOrientation(LinearLayout.HORIZONTAL);
+        codeRow.setGravity(Gravity.CENTER_VERTICAL);
+        codeRow.setLayoutParams(rowLp(14));
+        regCodeInput = input(AuthStrings.t(this, AuthStrings.REG_CODE),
+                InputType.TYPE_CLASS_NUMBER);
+        regCodeInput.setImeOptions(EditorInfo.IME_ACTION_DONE);
+        regCodeInput.setOnEditorActionListener(
+                new TextView.OnEditorActionListener() {
+            @Override public boolean onEditorAction(TextView v,
+                    int actionId, android.view.KeyEvent event) {
+                if (actionId == EditorInfo.IME_ACTION_DONE) {
+                    doRegister();
+                    return true;
+                }
+                return false;
+            }
+        });
+        LinearLayout.LayoutParams codeLp = new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        regCodeInput.setLayoutParams(codeLp);
+        codeRow.addView(regCodeInput);
+
+        regSendButton = new TextView(this);
+        regSendButton.setText(AuthStrings.t(this,
+                AuthStrings.REG_SEND_CODE));
+        regSendButton.setTextColor(ui.fg);
+        regSendButton.setTextSize(15);
+        regSendButton.setGravity(Gravity.CENTER);
+        regSendButton.setMinHeight(Ui.dp(this, 52));
+        regSendButton.setPadding(Ui.dp(this, 14), Ui.dp(this, 14),
+                Ui.dp(this, 14), Ui.dp(this, 14));
+        regSendButton.setBackground(ui.box(ui.card, ui.border, 14, this));
+        LinearLayout.LayoutParams sendLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        sendLp.leftMargin = Ui.dp(this, 10);
+        regSendButton.setLayoutParams(sendLp);
+        regSendButton.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                requestRegisterCode();
+            }
+        });
+        codeRow.addView(regSendButton);
+        root.addView(codeRow);
+
+        // Terms checkbox (pwfix1: tos:true is required by
+        // register/code). Whole row is the 48dp+ target; the
+        // request is not sent until it is ticked.
+        regTosCheck = new CheckBox(this);
+        regTosCheck.setText(AuthStrings.t(this,
+                AuthStrings.REG_TOS));
+        regTosCheck.setTextColor(ui.sub);
+        regTosCheck.setTextSize(14);
+        regTosCheck.setLineSpacing(0, 1.3f);
+        regTosCheck.setMinHeight(Ui.dp(this, 48));
+        regTosCheck.setPadding(Ui.dp(this, 4), Ui.dp(this, 10),
+                Ui.dp(this, 4), Ui.dp(this, 10));
+        regTosCheck.setButtonTintList(
+                android.content.res.ColorStateList.valueOf(ui.accent));
+        LinearLayout.LayoutParams tosLp =
+                new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT);
+        tosLp.topMargin = Ui.dp(this, 10);
+        regTosCheck.setLayoutParams(tosLp);
+        root.addView(regTosCheck);
+
+        regErrorView = new TextView(this);
+        regErrorView.setTextColor(ui.danger);
+        regErrorView.setTextSize(14);
+        regErrorView.setLineSpacing(0, 1.35f);
+        regErrorView.setVisibility(View.GONE);
+        regErrorView.setPadding(Ui.dp(this, 4), Ui.dp(this, 14),
+                Ui.dp(this, 4), 0);
+        root.addView(regErrorView);
+
+        regSubmitButton = new TextView(this);
+        regSubmitButton.setText(AuthStrings.t(this,
+                AuthStrings.REG_SUBMIT));
+        regSubmitButton.setTextColor(ui.onAccent);
+        regSubmitButton.setTextSize(16);
+        regSubmitButton.setTypeface(
+                android.graphics.Typeface.DEFAULT_BOLD);
+        regSubmitButton.setGravity(Gravity.CENTER);
+        regSubmitButton.setMinHeight(Ui.dp(this, 52));
+        regSubmitButton.setPadding(0, Ui.dp(this, 14), 0,
+                Ui.dp(this, 14));
+        regSubmitButton.setBackground(ui.box(ui.accent, 0, 14, this));
+        LinearLayout.LayoutParams submitLp =
+                new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT);
+        submitLp.topMargin = Ui.dp(this, 18);
+        regSubmitButton.setLayoutParams(submitLp);
+        regSubmitButton.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { doRegister(); }
+        });
+        root.addView(regSubmitButton);
+
+        regProgress = new ProgressBar(this);
+        regProgress.setVisibility(View.GONE);
+        LinearLayout.LayoutParams progLp =
+                new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT);
+        progLp.topMargin = Ui.dp(this, 18);
+        progLp.gravity = Gravity.CENTER_HORIZONTAL;
+        regProgress.setLayoutParams(progLp);
+        root.addView(regProgress);
+
+        registerScroll = scroll;
+    }
+
+    private void showRegError(String msg) {
+        regErrorView.setTextColor(ui.danger);
+        regErrorView.setText(msg);
+        regErrorView.setVisibility(View.VISIBLE);
+    }
+
+    private void showRegNotice(String msg) {
+        regErrorView.setTextColor(ui.sub);
+        regErrorView.setText(msg);
+        regErrorView.setVisibility(View.VISIBLE);
+    }
+
+    private void setRegBusy(boolean b) {
+        regBusy = b;
+        regProgress.setVisibility(b ? View.VISIBLE : View.GONE);
+        regSubmitButton.setEnabled(!b);
+        if (regTosCheck != null) regTosCheck.setEnabled(!b);
+        regSubmitButton.setAlpha(b ? 0.55f : 1f);
+        regSubmitButton.setText(b
+                ? AuthStrings.t(this, AuthStrings.SIGNING_IN)
+                : AuthStrings.t(this, AuthStrings.REG_SUBMIT));
+        if (regCooldownUntil <= System.currentTimeMillis()) {
+            setRowEnabled(regSendButton, !b);
+        }
+    }
+
+    /** Register endpoints unavailable: hide the entry for the
+     *  re-probe window and land back on the login page. */
+    private void registerUnavailable() {
+        QuickLogin.markRegisterUnavailable(this);
+        if (registerEntry != null) {
+            registerEntry.setVisibility(View.GONE);
+        }
+        showLogin();
+        showNotice(AuthStrings.t(this, AuthStrings.REG_UNAVAILABLE));
+    }
+
+    private boolean regUnavailableResult(Api.Result r) {
+        return r.status == 404 || r.status == 501
+                || "register_unavailable".equals(r.errorCode());
+    }
+
+    private void requestRegisterCode() {
+        if (regBusy) return;
+        final String email = regEmailInput.getText().toString().trim();
+        final String password = regPasswordInput.getText().toString();
+        final String nick = regNickInput.getText().toString().trim();
+        regErrorView.setVisibility(View.GONE);
+        if (email.length() == 0 || !email.contains("@")) {
+            showRegError(AuthStrings.t(this, AuthStrings.REG_EMAIL_BAD));
+            regEmailInput.requestFocus();
+            return;
+        }
+        if (password.length() < 10) {
+            showRegError(AuthStrings.t(this, AuthStrings.REG_PW_SHORT));
+            regPasswordInput.requestFocus();
+            return;
+        }
+        if (nick.codePointCount(0, nick.length()) > 40) {
+            showRegError(AuthStrings.t(this,
+                    AuthStrings.REG_NICK_LONG));
+            regNickInput.requestFocus();
+            return;
+        }
+        if (regTosCheck == null || !regTosCheck.isChecked()) {
+            showRegError(AuthStrings.t(this,
+                    AuthStrings.REG_TOS_REQUIRED));
+            if (regTosCheck != null) regTosCheck.requestFocus();
+            return;
+        }
+        long waitMs = regCooldownUntil - System.currentTimeMillis();
+        if (waitMs > 0) {
+            showRegNotice(AuthStrings.t(this, AuthStrings.MAGIC_WAIT)
+                    + " " + ((waitMs + 999) / 1000) + "s");
+            return;
+        }
+        setRegBusy(true);
+        try {
+            JSONObject body = new JSONObject();
+            body.put("email", email);
+            body.put("password", password);
+            if (nick.length() > 0) body.put("displayName", nick);
+            body.put("tos", true);
+            post(AppConfig.REGISTER_CODE_PATH, body,
+                    new ResultCallback() {
+                @Override public void onResult(Api.Result r) {
+                    setRegBusy(false);
+                    if (regUnavailableResult(r)) {
+                        registerUnavailable();
+                        return;
+                    }
+                    if (r.status == 429) {
+                        showRegError(AuthStrings.t(LoginActivity.this,
+                                AuthStrings.MAGIC_WAIT));
+                        return;
+                    }
+                    if (r.status == 400) {
+                        String code = r.errorCode();
+                        if ("weak_password".equals(code)
+                                || "password_too_short".equals(code)
+                                || "pw".equals(code)) {
+                            showRegError(AuthStrings.t(
+                                    LoginActivity.this,
+                                    AuthStrings.REG_PW_SHORT));
+                        } else if ("invalid_email".equals(code)
+                                || "email".equals(code)) {
+                            showRegError(AuthStrings.t(
+                                    LoginActivity.this,
+                                    AuthStrings.REG_EMAIL_BAD));
+                        } else if ("tos".equals(code)) {
+                            showRegError(AuthStrings.t(
+                                    LoginActivity.this,
+                                    AuthStrings.REG_TOS_REQUIRED));
+                        } else if ("name_too_long".equals(code)) {
+                            showRegError(AuthStrings.t(
+                                    LoginActivity.this,
+                                    AuthStrings.REG_NICK_LONG));
+                        } else {
+                            showRegError(AuthStrings.t(
+                                    LoginActivity.this,
+                                    AuthStrings.REG_FAILED));
+                        }
+                        return;
+                    }
+                    String pending = r.json == null ? ""
+                            : r.json.optString("pendingToken", "");
+                    if (!r.ok() || pending.length() == 0) {
+                        // No pendingToken = no registration to
+                        // verify against; do not pretend a code
+                        // is on its way.
+                        showRegError(AuthStrings.t(LoginActivity.this,
+                                AuthStrings.REG_FAILED));
+                        return;
+                    }
+                    regPendingToken = pending;
+                    regPendingEmail = email;
+                    // Constant success copy either way: never
+                    // reveal whether the email is registered.
+                    // Cooldown follows the server's resendAfter
+                    // (60s), clamped to something sane.
+                    long resendSec = r.json.optLong("resendAfter", 60);
+                    if (resendSec < 0) resendSec = 0;
+                    if (resendSec > 3600) resendSec = 3600;
+                    regCooldownUntil = System.currentTimeMillis()
+                            + resendSec * 1000;
+                    tickRegCooldown();
+                    showRegNotice(AuthStrings.t(LoginActivity.this,
+                            AuthStrings.REG_CODE_SENT));
+                    regCodeInput.requestFocus();
+                }
+                @Override public void onNetworkError() {
+                    setRegBusy(false);
+                    showRegError(AuthStrings.t(LoginActivity.this,
+                            AuthStrings.QR_NETWORK));
+                }
+            });
+        } catch (Exception e) {
+            setRegBusy(false);
+            showRegError(AuthStrings.t(this, AuthStrings.QR_NETWORK));
+        }
+    }
+
+    private void tickRegCooldown() {
+        if (regSendButton == null) return;
+        long waitMs = regCooldownUntil - System.currentTimeMillis();
+        if (waitMs <= 0) {
+            regSendButton.setText(AuthStrings.t(this,
+                    AuthStrings.REG_SEND_CODE));
+            setRowEnabled(regSendButton, !regBusy);
+            return;
+        }
+        regSendButton.setText(AuthStrings.t(this,
+                AuthStrings.REG_SEND_CODE)
+                + " (" + ((waitMs + 999) / 1000) + "s)");
+        setRowEnabled(regSendButton, false);
+        handler.postDelayed(new Runnable() {
+            @Override public void run() { tickRegCooldown(); }
+        }, 1000);
+    }
+
+    private void doRegister() {
+        if (regBusy) return;
+        final String email = regEmailInput.getText().toString().trim();
+        final String code = regCodeInput.getText().toString().trim();
+        regErrorView.setVisibility(View.GONE);
+        if (email.length() == 0 || !email.contains("@")) {
+            showRegError(AuthStrings.t(this, AuthStrings.REG_EMAIL_BAD));
+            regEmailInput.requestFocus();
+            return;
+        }
+        if (regPendingToken.length() == 0
+                || !email.equals(regPendingEmail)) {
+            // Verify names the registration by pendingToken
+            // (pwfix1); without a live one for this email the
+            // only honest step is sending a code first.
+            showRegError(AuthStrings.t(this,
+                    AuthStrings.REG_SEND_FIRST));
+            regSendButton.requestFocus();
+            return;
+        }
+        if (code.length() == 0) {
+            showRegError(AuthStrings.t(this,
+                    AuthStrings.REG_CODE_EMPTY));
+            regCodeInput.requestFocus();
+            return;
+        }
+        final String pendingToken = regPendingToken;
+        setRegBusy(true);
+        try {
+            JSONObject body = deviceBody();
+            body.put("pendingToken", pendingToken);
+            body.put("code", code);
+            post(AppConfig.REGISTER_VERIFY_PATH, body,
+                    new ResultCallback() {
+                @Override public void onResult(Api.Result r) {
+                    setRegBusy(false);
+                    if (regUnavailableResult(r)) {
+                        registerUnavailable();
+                        return;
+                    }
+                    if (r.ok() && r.json != null
+                            && r.json.optBoolean("ok", true)
+                            && r.json.optString("token", "")
+                                    .length() > 0) {
+                        regPendingToken = "";
+                        regPendingEmail = "";
+                        onLoginOk(r, email);
+                        return;
+                    }
+                    if (r.status == 429) {
+                        showRegError(AuthStrings.t(LoginActivity.this,
+                                AuthStrings.MAGIC_WAIT));
+                        return;
+                    }
+                    if ("expired".equals(r.errorCode())) {
+                        // Pending/code is dead; a fresh code (and
+                        // a fresh pendingToken) is the only way.
+                        regPendingToken = "";
+                        regPendingEmail = "";
+                        regCooldownUntil = 0;
+                        tickRegCooldown();
+                    }
+                    // badcode covers a wrong code and the
+                    // already-registered decoy alike -- the
+                    // server deliberately does not split them,
+                    // and neither does this copy.
+                    showRegError(AuthStrings.t(LoginActivity.this,
+                            AuthStrings.REG_CODE_BAD));
+                }
+                @Override public void onNetworkError() {
+                    setRegBusy(false);
+                    showRegError(AuthStrings.t(LoginActivity.this,
+                            AuthStrings.QR_NETWORK));
+                }
+            });
+        } catch (Exception e) {
+            setRegBusy(false);
+            showRegError(AuthStrings.t(this, AuthStrings.QR_NETWORK));
+        }
+    }
+
     // ---------------- password login ----------------
 
     private void doLogin() {
@@ -1015,6 +1638,15 @@ public class LoginActivity extends Activity {
     }
 
     @Override
+    public void onBackPressed() {
+        if (showingRegister) {
+            showLogin();
+            return;
+        }
+        super.onBackPressed();
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
         // Returning from proxy settings: re-apply only when changed
@@ -1029,6 +1661,9 @@ public class LoginActivity extends Activity {
         if (tgCode.length() > 0) scheduleTelegramPoll(300);
         if (magicCooldownUntil > System.currentTimeMillis()) {
             tickMagicCooldown();
+        }
+        if (regCooldownUntil > System.currentTimeMillis()) {
+            tickRegCooldown();
         }
     }
 

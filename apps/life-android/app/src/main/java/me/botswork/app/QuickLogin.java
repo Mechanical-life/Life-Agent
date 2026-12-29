@@ -39,6 +39,10 @@ public final class QuickLogin {
     private static final String K_EXPIRES = "oauth_expires_at";
     private static final String K_HIDE_MAGIC = "hide_magic_at";
     private static final String K_HIDE_TG = "hide_telegram_at";
+    private static final String K_HIDE_REGISTER = "hide_register_at";
+    private static final String K_HIDE_GITHUB = "hide_github_at";
+    private static final String K_HIDE_GOOGLE = "hide_google_at";
+    private static final String K_PROVIDER = "oauth_provider";
     private static final long PENDING_TTL_MS = 10L * 60 * 1000;
     /** A 501-hidden entry is re-probed after this long, so a
      *  channel the operator enables later comes back on its own
@@ -92,6 +96,35 @@ public final class QuickLogin {
      * the system browser. Null when PKCE cannot be computed.
      */
     public static String beginOAuth(Context ctx) {
+        return beginOAuth(ctx, "");
+    }
+
+    /**
+     * Provider variant (GitHub/Google): the exact same
+     * app-authorize PKCE flow as the website-account row,
+     * plus &provider=github|google (server contract, pwfix1).
+     * Signed out, the server skips its login page and goes
+     * straight to /auth/<provider> with next= back to
+     * app-authorize; the provider callback returns there
+     * signed in for consent, then the same deep-link code +
+     * token exchange. A provider whose credentials are
+     * incomplete falls back to the normal login page on the
+     * server (no dead end), and a signed-in browser ignores
+     * the parameter. The provider name is still remembered
+     * so an unavailable-provider error callback, if one ever
+     * arrives, can hide exactly that row.
+     */
+    public static String beginProviderOAuth(Context ctx,
+                                            String provider) {
+        if (!"github".equals(provider)
+                && !"google".equals(provider)) {
+            // Never send a provider the server would 400 on.
+            return null;
+        }
+        return beginOAuth(ctx, provider);
+    }
+
+    private static String beginOAuth(Context ctx, String provider) {
         String state = randomToken();
         String verifier = randomToken();
         String challenge = challengeFor(verifier);
@@ -99,12 +132,20 @@ public final class QuickLogin {
         prefs(ctx).edit()
                 .putString(K_STATE, enc(state))
                 .putString(K_VERIFIER, enc(verifier))
+                .putString(K_PROVIDER, provider)
                 .putLong(K_EXPIRES,
                         System.currentTimeMillis() + PENDING_TTL_MS)
                 .commit();
         try {
-            return AppConfig.OAUTH_AUTHORIZE_URL
-                    + "?client_id=" + enc8(AppConfig.OAUTH_CLIENT_ID)
+            // One authorize endpoint for every row; a provider
+            // row only adds &provider= (see beginProviderOAuth).
+            String extra = "?";
+            if ("github".equals(provider)
+                    || "google".equals(provider)) {
+                extra = "?provider=" + provider + "&";
+            }
+            return AppConfig.OAUTH_AUTHORIZE_URL + extra
+                    + "client_id=" + enc8(AppConfig.OAUTH_CLIENT_ID)
                     + "&redirect_uri=" + enc8(AppConfig.OAUTH_REDIRECT_URI)
                     + "&state=" + enc8(state)
                     + "&code_challenge=" + enc8(challenge)
@@ -128,6 +169,8 @@ public final class QuickLogin {
         public boolean stateOk = false;
         /** pending flow existed but had expired. */
         public boolean expired = false;
+        /** "github"/"google" for a provider flow, "" otherwise. */
+        public String provider = "";
     }
 
     /**
@@ -154,6 +197,7 @@ public final class QuickLogin {
             return cb;
         }
         cb.stateOk = true;
+        cb.provider = nullToEmpty(p.getString(K_PROVIDER, ""));
         cb.verifier = dec(p.getString(K_VERIFIER, ""));
         clearPending(ctx);
         return cb;
@@ -162,6 +206,7 @@ public final class QuickLogin {
     public static void clearPending(Context ctx) {
         prefs(ctx).edit()
                 .remove(K_STATE).remove(K_VERIFIER).remove(K_EXPIRES)
+                .remove(K_PROVIDER)
                 .commit();
     }
 
@@ -286,6 +331,34 @@ public final class QuickLogin {
         prefs(ctx).edit()
                 .putLong(K_HIDE_TG, System.currentTimeMillis())
                 .commit();
+    }
+
+    public static void markRegisterUnavailable(Context ctx) {
+        prefs(ctx).edit()
+                .putLong(K_HIDE_REGISTER, System.currentTimeMillis())
+                .commit();
+    }
+
+    public static void markProviderUnavailable(Context ctx,
+                                               String provider) {
+        String key = "github".equals(provider) ? K_HIDE_GITHUB
+                : "google".equals(provider) ? K_HIDE_GOOGLE : null;
+        if (key == null) return;
+        prefs(ctx).edit()
+                .putLong(key, System.currentTimeMillis())
+                .commit();
+    }
+
+    public static boolean registerHidden(Context ctx) {
+        return hidden(prefs(ctx).getLong(K_HIDE_REGISTER, 0));
+    }
+
+    public static boolean providerHidden(Context ctx,
+                                         String provider) {
+        String key = "github".equals(provider) ? K_HIDE_GITHUB
+                : "google".equals(provider) ? K_HIDE_GOOGLE : null;
+        if (key == null) return false;
+        return hidden(prefs(ctx).getLong(key, 0));
     }
 
     public static boolean magicHidden(Context ctx) {

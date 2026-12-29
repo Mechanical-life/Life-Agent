@@ -26,6 +26,38 @@ package me.botswork.app;
  *    410 expired.
  *  All session-issuing responses share the login shape:
  *  {ok,token,expiresAt,csrfToken,user} + Set-Cookie bw_session.
+ *
+ *  Register (Life 2.0.29, server contract pwfix1):
+ *  - POST /api/app/register/code {email,password,
+ *    displayName?,tos:true} (password 10..512, nickname
+ *    <= 40 chars, tos must be true -- the register page has
+ *    a terms checkbox and sends nothing until it is ticked)
+ *    -> 200 {ok,pendingToken,expiresIn:600,resendAfter:60}.
+ *    Same answer whether or not the email is already
+ *    registered (decoy pending, no mail); 400 email/pw/tos/
+ *    name_too_long, 429 rate_limited, 501
+ *    register_unavailable (no mail channel) hides the entry.
+ *    The pending payload keeps only the password hash; the
+ *    password is not resent. The app keeps pendingToken
+ *    (in memory only) for the verify call.
+ *  - POST /api/app/register/verify {pendingToken,code,
+ *    deviceId,deviceName} -> the login session shape above;
+ *    400 badcode (wrong code, decoy, or registered in the
+ *    meantime -- indistinguishable on purpose) / expired,
+ *    429, 404/501 as above. No email field: the pending
+ *    token names the registration.
+ *
+ *  GitHub / Google (Life 2.0.29, server contract pwfix1):
+ *  the website-account app-authorize flow above plus
+ *  &provider=github|google on the same URL. Signed out,
+ *  the server redirects straight to /auth/<provider> with
+ *  next=<app-authorize>; after the provider callback the
+ *  flow returns to app-authorize signed in for consent,
+ *  then the same me.botswork.app://oauth/callback?code&
+ *  state deep link and POST /api/app/oauth/token PKCE
+ *  exchange. An unconfigured provider falls back to the
+ *  normal server login page (no dead end, no error
+ *  callback); a signed-in browser ignores the parameter.
  */
 public final class AppConfig {
     private AppConfig() {}
@@ -48,6 +80,11 @@ public final class AppConfig {
             "/api/app/telegram/start";
     public static final String TELEGRAM_REDEEM_PATH =
             "/api/app/telegram/redeem";
+
+    public static final String REGISTER_CODE_PATH =
+            "/api/app/register/code";
+    public static final String REGISTER_VERIFY_PATH =
+            "/api/app/register/verify";
 
     /** Deep-link scheme shared by OAuth callback + magic link. */
     public static final String DEEP_LINK_SCHEME = "me.botswork.app";

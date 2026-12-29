@@ -67,7 +67,8 @@ public final class Ui {
             ICON_CLOSE = 14, ICON_EXTERNAL = 15, ICON_ACCOUNT = 16, ICON_INFO = 17, ICON_SEARCH = 18, ICON_PIN = 19,
             ICON_MENU = 20, ICON_MIC = 21, ICON_EDIT = 22, ICON_SETTINGS = 23,
             ICON_MORE = 24, ICON_CAMERA = 25, ICON_DOWNLOAD = 26,
-            ICON_QR = 27, ICON_FINGERPRINT = 28, ICON_MAIL = 29;
+            ICON_QR = 27, ICON_FINGERPRINT = 28, ICON_MAIL = 29,
+            ICON_GITHUB = 30, ICON_GOOGLE = 31;
 
     public static final class IconView extends View {
         private final int kind;
@@ -394,6 +395,58 @@ public final class Ui {
                     p.lineTo(ox + 19.5f * s, oy + 7.5f * s);
                     canvas.drawPath(p, paint);
                     break;
+                case ICON_GITHUB: {
+                    // Self-drawn cat-head silhouette (brand row
+                    // glyph, monochrome like every other icon):
+                    // pointed ears, round head, small body notch.
+                    paint.setStyle(Paint.Style.FILL);
+                    p.moveTo(ox + 5.2f * s, oy + 3.2f * s);
+                    p.lineTo(ox + 9.2f * s, oy + 5.6f * s);
+                    p.cubicTo(ox + 10.6f * s, oy + 5.1f * s,
+                            ox + 13.4f * s, oy + 5.1f * s,
+                            ox + 14.8f * s, oy + 5.6f * s);
+                    p.lineTo(ox + 18.8f * s, oy + 3.2f * s);
+                    p.lineTo(ox + 19.4f * s, oy + 8.6f * s);
+                    p.cubicTo(ox + 20.3f * s, oy + 10.1f * s,
+                            ox + 20.6f * s, oy + 11.8f * s,
+                            ox + 20.3f * s, oy + 13.6f * s);
+                    p.cubicTo(ox + 19.8f * s, oy + 16.6f * s,
+                            ox + 17.6f * s, oy + 18.6f * s,
+                            ox + 15.2f * s, oy + 19.4f * s);
+                    p.lineTo(ox + 15.2f * s, oy + 21.4f * s);
+                    p.lineTo(ox + 13.6f * s, oy + 21.4f * s);
+                    p.lineTo(ox + 13.6f * s, oy + 19.8f * s);
+                    p.cubicTo(ox + 12.6f * s, oy + 20f * s,
+                            ox + 11.4f * s, oy + 20f * s,
+                            ox + 10.4f * s, oy + 19.8f * s);
+                    p.lineTo(ox + 10.4f * s, oy + 21.4f * s);
+                    p.lineTo(ox + 8.8f * s, oy + 21.4f * s);
+                    p.lineTo(ox + 8.8f * s, oy + 19.4f * s);
+                    p.cubicTo(ox + 6.4f * s, oy + 18.6f * s,
+                            ox + 4.2f * s, oy + 16.6f * s,
+                            ox + 3.7f * s, oy + 13.6f * s);
+                    p.cubicTo(ox + 3.4f * s, oy + 11.8f * s,
+                            ox + 3.7f * s, oy + 10.1f * s,
+                            ox + 4.6f * s, oy + 8.6f * s);
+                    p.close();
+                    canvas.drawPath(p, paint);
+                    paint.setStyle(Paint.Style.STROKE);
+                    break;
+                }
+                case ICON_GOOGLE: {
+                    // Self-drawn "G": open arc plus the crossbar
+                    // into the centre, one stroke weight.
+                    paint.setStrokeWidth(2.6f * s);
+                    // Arc leaves the right side open for the
+                    // crossbar (start lower-right, sweep through
+                    // bottom/left/top to upper-right).
+                    canvas.drawArc(new RectF(ox + 4.2f * s, oy + 4.2f * s,
+                            ox + 19.8f * s, oy + 19.8f * s),
+                            48, 264, false, paint);
+                    line(canvas, ox, oy, s, 12.2f, 12.4f, 20.2f, 12.4f);
+                    line(canvas, ox, oy, s, 20.2f, 12.4f, 20.2f, 16.2f);
+                    break;
+                }
                 default:
                     break;
             }

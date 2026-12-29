@@ -300,7 +300,7 @@ public final class ProxyManager {
         // engines it points at. Otherwise, if starting the new engine
         // fails, WebView traffic keeps going to the old local port whose
         // engine is already dead and every page hangs on the loading
-        // screen (2026-12-12).
+        // screen (Liam, 2026-12-12: "代理已经添加了但是加载还是进不去").
         // Brief direct traffic during reconfigure beats a dead proxy.
         clearWebViewProxy();
         stopEngines();
@@ -328,7 +328,7 @@ public final class ProxyManager {
             // (the whole point of in-app proxy) bypassing own site meant
             // the app hung on "正在加载" and the user could not even
             // reach proxy settings (entry is inside the chat drawer) to
-            // uncheck it -- a catch-22 (2026-12-12).
+            // uncheck it -- a catch-22 (Liam, 2026-12-12 18:51 CST).
             // Existing MLF profiles saved with default bypassOwn=true
             // are rescued by this: effective bypass is forced off.
             // Life Browser keeps the user's toggle as-is.
@@ -408,8 +408,10 @@ public final class ProxyManager {
             // Own sites direct (Life Browser toggle; Life forces this
             // off, see applyBlocking). Host patterns per Chromium
             // bypass list syntax (exact host + wildcard subdomain).
-            builder.addBypassRule(AppConfig.SERVICE_HOST);
-            builder.addBypassRule("*" + AppConfig.SERVICE_DOMAIN_SUFFIX);
+            builder.addBypassRule("botswork.me");
+            builder.addBypassRule("*.botswork.me");
+            builder.addBypassRule("lifebrowser.botswork.me");
+            builder.addBypassRule("kr.botswork.me");
         }
         final Object lock = new Object();
         final boolean[] done = {false};

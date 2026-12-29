@@ -58,7 +58,7 @@ import java.util.Map;
 /**
  * Scan-to-sign-in on the website (Life 2.0.24).
  *
- * QR payload contract: <service>/qr-login?t=<ticket>
+ * QR payload contract: https://botswork.me/qr-login?t=<ticket>
  * Anything else is refused in plain words and never opened.
  * Flow: camera preview (Camera2) -> ZXing core decode ->
  * POST /api/auth/qr/scan {ticket} (Bearer) -> native confirm
@@ -113,8 +113,8 @@ public class QrScanActivity extends Activity {
             Uri uri = Uri.parse(trimmed);
             if (!"https".equals(uri.getScheme())) return null;
             String host = uri.getHost();
-            if (!AppConfig.SERVICE_HOST.equals(host)
-                    && !("auth." + AppConfig.SERVICE_HOST).equals(host)) return null;
+            if (!"botswork.me".equals(host)
+                    && !"auth.botswork.me".equals(host)) return null;
             String path = uri.getPath();
             if (!"/qr-login".equals(path) && !"/qr-login/".equals(path)) {
                 return null;

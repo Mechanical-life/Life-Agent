@@ -31,7 +31,7 @@ import java.net.URL;
  * installer. Silent install is impossible for a non-system app.
  */
 public final class UpdateChecker {
-    private static final String VERSION_URL = AppConfig.UPDATE_URL;
+    private static final String VERSION_URL = "https://botswork.me/app-version.json";
     public static final int UNKNOWN_SOURCES_REQUEST = 1003;
 
     private final Activity activity;
@@ -69,7 +69,6 @@ public final class UpdateChecker {
     }
 
     public void check(final boolean manual) {
-        if (VERSION_URL.length() == 0) return; // updates disabled in AppConfig
         // Startup auto-check throttled to once per 6h; manual
         // checks from settings always run.
         if (!manual) {

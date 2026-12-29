@@ -1,10 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="me.botswork.app"
-    android:versionCode="42"
-    android:versionName="2.0.26">
+    android:versionCode="45"
+    android:versionName="2.0.29">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- loopcont37: normal (non-dangerous) permission for AlarmClock intent -->
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.CAMERA" />
     <!-- Biometric unlock (2.0.24, framework BiometricPrompt).

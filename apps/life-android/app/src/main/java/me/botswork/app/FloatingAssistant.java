@@ -10,7 +10,7 @@ import android.provider.Settings;
 /**
  * Floating assistant (悬浮助手) P0 state + copy.
  *
- * Route (sketch 2026-12-16): a native foreground
+ * Route (sketch 2026-12-16, Liam approved): a native foreground
  * service owns only the bubble (WindowManager overlay); tapping it
  * opens FloatingActivity, a translucent card reusing the existing
  * WebView frontend session (same login cookie / proxy / DOM
