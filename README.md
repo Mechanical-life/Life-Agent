@@ -12,6 +12,7 @@ with tools, memory, and skills, on Android, Windows, Web, and Telegram.**
 [![i18n](https://img.shields.io/badge/i18n-15%20languages-success.svg)](docs/i18n.md)
 [![Status](https://img.shields.io/badge/status-open--core-orange.svg)](NOTICE.md)
 [![Releases](https://img.shields.io/badge/releases-GitHub-black.svg)](https://github.com/Mechanical-life/Life-Agent/releases)
+[![X](https://img.shields.io/badge/X-%40botsworkai-black.svg)](https://x.com/botsworkai)
 
 
 </div>
