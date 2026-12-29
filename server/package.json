@@ -1,0 +1,28 @@
+{
+  "name": "botwork",
+  "version": "1.8.79",
+  "private": true,
+  "description": "Bot Work（by Complay）用户侧 Agent 框架：分层内核 + 模型接入 + 自研轻网关 + 工具/沙箱/协议/插件/记忆/浏览器层 + 用户侧运行时（常驻/本地模型/配对连入/中继/签名更新）。零运行时依赖起步。",
+  "type": "module",
+  "main": "dist/src/index.js",
+  "engines": {
+    "node": ">=24.22.1"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "lint": "npm run build && tsc --noEmit -p tsconfig.json && node scripts/lint-dist.mjs",
+    "test:acceptance": "npm run build && node scripts/run-acceptance.mjs",
+    "test:all": "npm run test:unit && npm run test:contract && npm run test:integration && npm run test:e2e",
+    "test:contract": "npm run build && node --test \"dist/test/contract/**/*.test.js\"",
+    "test:e2e": "npm run build && node --test \"dist/test/e2e/**/*.test.js\"",
+    "test:integration": "npm run build && node --test \"dist/test/integration/**/*.test.js\"",
+    "test:unit": "npm run build && node --test \"dist/test/unit/**/*.test.js\"",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test:universality": "npm run build && node scripts/run-universality.mjs",
+    "test:universality:small": "npm run build && node scripts/run-universality.mjs --small"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.0"
+  }
+}
