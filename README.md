@@ -10,7 +10,7 @@ with tools, memory, and skills, on Android, Windows, Web, and Telegram.**
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Android%20%7C%20Web%20%7C%20Windows-informational.svg)](#product-family)
 [![i18n](https://img.shields.io/badge/i18n-15%20languages-success.svg)](docs/i18n.md)
-[![Status](https://img.shields.io/badge/status-open--core-orange.svg)](NOTICE.md)
+[![Status](https://img.shields.io/badge/status-open--source-green.svg)](NOTICE.md)
 [![Releases](https://img.shields.io/badge/releases-GitHub-black.svg)](https://github.com/Mechanical-life/Life-Agent/releases)
 [![X](https://img.shields.io/badge/X-%40botsworkai-black.svg)](https://x.com/botsworkai)
 
@@ -19,11 +19,14 @@ with tools, memory, and skills, on Android, Windows, Web, and Telegram.**
 
 > **Status:** Life-Agent is the open-source home of Life. This tree
 > contains the client application source (Life, Life Explore, Cloud
-> Space shell, Windows), the full skills set, project documentation,
-> and small self-developed tools — everything that can be opened,
-> after a full secret-and-license audit. Nothing here contains production
-> configuration, user data, signing material, or third-party
-> closed-source components. The boundary is spelled out in
+> Space shell, Windows), the server framework source under
+> [`server/`](server/), the web/site source under [`sites/`](sites/),
+> the full skills set, project documentation, and small self-developed
+> tools — everything except data and secrets, after a full
+> secret-and-license audit. Nothing here contains production data,
+> API keys or other credentials, signing material, or third-party
+> closed-source components. Self-hosters supply their own
+> configuration and keys. The boundary is spelled out in
 > [NOTICE.md](NOTICE.md).
 
 ## Screenshots
@@ -60,14 +63,14 @@ key, or personal content. On-device rendering may differ slightly.*
 
 | Feature | What it does | Source |
 | --- | --- | --- |
-| Conversation | Streaming chat, stop/queue follow-ups, suggestion chips, file & image attachments, interactive HTML preview cards in-conversation | Client source open in [`apps/`](apps/); service closed |
-| Thinking process | Visible reasoning panel anchored above the composer, per-model thinking-depth control, humanised tool names (no raw markdown/internal names) | Client source open in [`apps/`](apps/); service closed |
-| Tools (90+) | Web search/fetch, files, browser, scheduling, media, device and MCP tools; capability probed per endpoint+model, approval cards for sensitive actions | Service closed; tool-design skills open in [`skills/`](skills/README.md) |
+| Conversation | Streaming chat, stop/queue follow-ups, suggestion chips, file & image attachments, interactive HTML preview cards in-conversation | Client open in [`apps/`](apps/); server open in [`server/`](server/), web open in [`sites/`](sites/) |
+| Thinking process | Visible reasoning panel anchored above the composer, per-model thinking-depth control, humanised tool names (no raw markdown/internal names) | Client open in [`apps/`](apps/); server open in [`server/`](server/), web open in [`sites/`](sites/) |
+| Tools (90+) | Web search/fetch, files, browser, scheduling, media, device and MCP tools; capability probed per endpoint+model, approval cards for sensitive actions | Open in [`server/`](server/); tool-design skills open in [`skills/`](skills/README.md) |
 | Skills | Reusable Markdown playbooks the assistant (and our own build process) follows | ✅ Open here: [`skills/`](skills/README.md) |
 | BYOK multi-slot | Up to 8 named provider slots, chat-completions or responses dialect auto-detected, model list fetched and tapped to use, vendor-logo avatar | Rules open in [docs/byok.md](docs/byok.md); client open in [`apps/life-android/`](apps/life-android/) |
-| Memory | Per-assistant memory and context management, honest context-usage display | Service closed |
-| Store | Paid digital-goods store (login-visible), guest purchase via Telegram | Closed (hosted service, not open source) |
-| Telegram link parsing | Send a platform link, get the image/video back — works without account binding | Bot operations closed |
+| Memory | Per-assistant memory and context management, honest context-usage display | Open in [`server/`](server/) |
+| Store | Paid digital-goods store (login-visible), guest purchase via Telegram | Open in [`sites/`](sites/); bring your own merchant credentials |
+| Telegram link parsing | Send a platform link, get the image/video back — works without account binding | Open in [`server/`](server/) and [`sites/`](sites/); bring your own bot token |
 | 15 languages | Switchable UI, multilingual retrieval, bot replies in the user's language | Rules open in [docs/i18n.md](docs/i18n.md) |
 
 ## Product family
@@ -78,8 +81,8 @@ key, or personal content. On-device rendering may differ slightly.*
 | Life Explore (Android) | Dual-engine browser companion | In production; source open in [`apps/life-explore/`](apps/life-explore/) |
 | Cloud Space (Android) | Virtual-space app container | In production; shell source open in [`apps/cloud-space/`](apps/cloud-space/), engine external |
 | Life for Windows | Desktop companion | In production; source open in [`apps/windows/`](apps/windows/) |
-| Web | Browser access to the same assistant | In production; not part of this repo yet |
-| Telegram bots | Chat entry points, including unbound link parsing | In production; bot operations stay closed |
+| Web | Browser access to the same assistant | In production; source open in [`sites/`](sites/) |
+| Telegram bots | Chat entry points, including unbound link parsing | In production; source open in [`server/`](server/) / [`sites/`](sites/) |
 
 ## Architecture
 
@@ -98,13 +101,14 @@ flowchart LR
     G[Assistant service<br/>sessions · tools/MCP · memory · skills · i18n]
     G --> P[Your provider endpoint<br/>BYOK: chat-completions or responses]
     G --> T[Tools & MCP servers]
-    G -.-> S[Store & payments<br/>closed]
-    classDef closed stroke-dasharray: 5 5;
-    class D,S closed;
+    G --> S[Store & payments]
+
 ```
 
-Dashed nodes are closed parts of the hosted service (see
-[NOTICE.md](NOTICE.md)); client source is open under [`apps/`](apps/).
+Client source is open under [`apps/`](apps/), the server framework
+under [`server/`](server/), and the web/site layer under
+[`sites/`](sites/). Only data and secrets stay out (see
+[NOTICE.md](NOTICE.md)).
 Details: [docs/architecture.md](docs/architecture.md),
 [docs/byok.md](docs/byok.md), [docs/i18n.md](docs/i18n.md),
 [docs/skills.md](docs/skills.md),
@@ -150,6 +154,8 @@ removed; public product endpoints remain as configurable defaults.
 ```
 life-agent/
 |-- apps/        Client source: life-android, life-explore, cloud-space, windows
+|-- server/      Server framework source (assistant service, tools, memory)
+|-- sites/       Web/site source (frontend, auth, store, Telegram bridge)
 |-- docs/        Architecture, BYOK rules, i18n, skills, scope, releases
 |   `-- assets/  Logo and screenshots used by this README
 |-- skills/      Generic, reusable agent/UI skills (Markdown playbooks)
@@ -180,18 +186,18 @@ for AI coding agents but read fine as human checklists. See
 
 ## Roadmap
 
-1. **Done:** documentation, the full skills set, small tools, and all
-   client source that can be opened — Life, Life Explore, the Cloud
-   Space shell, and the Windows shell — after secret/license audits.
+1. **Done:** documentation, the full skills set, small tools, all
+   client source — Life, Life Explore, the Cloud Space shell, and the
+   Windows shell — plus the server framework (`server/`) and the
+   web/site layer (`sites/`), after secret/license audits.
    Third-party engines (Gecko, Xray, virtual-space engine) are
    referenced as external dependencies, never vendored.
 2. **Ongoing:** keep client source in sync with releases; more skills
    and self-developed tools as they pass audit.
 
-Explicitly **not** planned for open source: production server code and
-configuration, the store and payment/supply integrations, Telegram bot
-operations, collaboration-bridge tokens and infrastructure, user data,
-and any signing keys.
+Explicitly **not** open source, ever: user data, API keys and other
+credentials or tokens, production configuration values, and signing
+keys. The code that uses them is open; the values are not.
 
 ## Contributing
 
@@ -205,16 +211,16 @@ themes.
 See [SECURITY.md](SECURITY.md). Never paste an API key into an issue,
 a pull request, or a commit — including in screenshots.
 
-## Open-core and releases
+## Open source and releases
 
-This repository is the open-source part of an open-core product.
-Source here is MIT-licensed; production services, the store/payment
-integrations, and bot operations stay closed and are provided as a
-service or as binary release artifacts. The boundary, third-party
-licenses, and the release checklist (secret scan, SHA-256, signing
-identity) are written down in [NOTICE.md](NOTICE.md) and
-[docs/releases.md](docs/releases.md). Closed parts are never presented
-as open source.
+This repository is the open-source home of the whole product: clients,
+server framework, web/site layer, store and payment integration code,
+and Telegram bot code are all MIT-licensed here. What stays out is
+only data and secrets — user data, API keys, credentials, tokens,
+production configuration values, and signing keys; self-hosters
+supply their own. The boundary, third-party licenses, and the release
+checklist (secret scan, SHA-256, signing identity) are written down in
+[NOTICE.md](NOTICE.md) and [docs/releases.md](docs/releases.md).
 
 ## License
 
