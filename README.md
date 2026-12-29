@@ -18,8 +18,8 @@ with tools, memory, and skills, on Android, Windows, Web, and Telegram.**
 </div>
 
 > **Status:** Life-Agent is the open-source home of Life. This tree
-> contains the client application source (Life, Life Explore, Cloud
-> Space shell, Windows), the server framework source under
+> contains the client application source (Life for Android and
+> Windows; Life Explore and Cloud Space are archived, see below), the server framework source under
 > [`server/`](server/), the web/site source under [`sites/`](sites/),
 > the full skills set, project documentation, and small self-developed
 > tools — everything except data and secrets, after a full
@@ -78,11 +78,15 @@ key, or personal content. On-device rendering may differ slightly.*
 | Surface | What it is | Status |
 | --- | --- | --- |
 | Life (Android) | Main assistant app: conversation, tools, skills, BYOK model slots | In production (2.0.23); source open in [`apps/life-android/`](apps/life-android/) |
-| Life Explore (Android) | Dual-engine browser companion | In production; source open in [`apps/life-explore/`](apps/life-explore/) |
-| Cloud Space (Android) | Virtual-space app container | In production; shell source open in [`apps/cloud-space/`](apps/cloud-space/), engine external |
 | Life for Windows | Desktop companion | In production; source open in [`apps/windows/`](apps/windows/) |
 | Web | Browser access to the same assistant | In production; source open in [`sites/`](sites/) |
 | Telegram bots | Chat entry points, including unbound link parsing | In production; source open in [`server/`](server/) / [`sites/`](sites/) |
+
+> **Archived:** Life Explore ([`apps/life-explore/`](apps/life-explore/))
+> and Cloud Space ([`apps/cloud-space/`](apps/cloud-space/)) are no
+> longer maintained or released. Their source stays in this repository
+> for history only; the supported clients are Life (Android), Life for
+> Windows, Web, and Telegram.
 
 ## Architecture
 
@@ -90,12 +94,10 @@ key, or personal content. On-device rendering may differ slightly.*
 flowchart LR
     subgraph Clients
         A[Life Android]
-        B[Life Explore / Cloud Space]
         C[Windows / Web]
         D[Telegram bots]
     end
     A --> G
-    B --> G
     C --> G
     D -.-> G
     G[Assistant service<br/>sessions · tools/MCP · memory · skills · i18n]
@@ -153,7 +155,7 @@ removed; public product endpoints remain as configurable defaults.
 
 ```
 life-agent/
-|-- apps/        Client source: life-android, life-explore, cloud-space, windows
+|-- apps/        Client source: life-android, windows (life-explore, cloud-space archived)
 |-- server/      Server framework source (assistant service, tools, memory)
 |-- sites/       Web/site source (frontend, auth, store, Telegram bridge)
 |-- docs/        Architecture, BYOK rules, i18n, skills, scope, releases
@@ -187,8 +189,9 @@ for AI coding agents but read fine as human checklists. See
 ## Roadmap
 
 1. **Done:** documentation, the full skills set, small tools, all
-   client source — Life, Life Explore, the Cloud Space shell, and the
-   Windows shell — plus the server framework (`server/`) and the
+   client source — Life and the Windows shell (Life Explore and
+   Cloud Space archived, kept for history) — plus the server
+   framework (`server/`) and the
    web/site layer (`sites/`), after secret/license audits.
    Third-party engines (Gecko, Xray, virtual-space engine) are
    referenced as external dependencies, never vendored.

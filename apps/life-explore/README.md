@@ -1,5 +1,11 @@
 # Life Explore
 
+> **⚠️ ARCHIVED — no longer maintained.** Life Explore was retired in
+> December 2026; the supported clients are Life (Android), Life for
+> Windows, Web, and Telegram. This directory is kept for history only:
+> no new releases, fixes, or support. See
+> [ARCHIVED.md](ARCHIVED.md).
+
 An Android browser with two editions built from one codebase:
 
 - **Lite** — system WebView engine only, minSdk 24, small APK.

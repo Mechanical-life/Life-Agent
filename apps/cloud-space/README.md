@@ -1,5 +1,11 @@
 # Cloud Space (Android shell)
 
+> **⚠️ ARCHIVED — no longer maintained.** Cloud Space was retired in
+> December 2026; the supported clients are Life (Android), Life for
+> Windows, Web, and Telegram. This directory is kept for history only:
+> no new releases, fixes, or support. See
+> [ARCHIVED.md](ARCHIVED.md).
+
 Cloud Space creates an isolated Android space (managed / work profile) so
 apps and their data stay separate from the main profile: list and launch
 space apps, import APKs or already-installed packages into the space,
