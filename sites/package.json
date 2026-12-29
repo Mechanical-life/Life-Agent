@@ -1,0 +1,14 @@
+{
+  "description": "BotsWork.me site group: home (whitepaper) / auth (unified accounts) / chat / bute (node distribution) / docs (documentation) / api (API landing page) / community / help (help center) / shop (store) / hq (admin console). Zero-dependency Node, multi-subdomain routing by Host.",
+  "engines": {
+    "node": ">=22"
+  },
+  "name": "botswork-sites",
+  "private": true,
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test --test-concurrency=1 test/*.test.mjs"
+  },
+  "type": "module",
+  "version": "0.1.0"
+}
